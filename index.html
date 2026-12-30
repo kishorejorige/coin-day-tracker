@@ -12,32 +12,78 @@
   body { margin: 0; padding: 24px; background: var(--bg); color: var(--ink);
          font-family: system-ui, sans-serif; }
   h1 { font-size: 1.6rem; }
-  dl div { display: flex; justify-content: space-between; padding: 16px 0;
-           border-bottom: 1px solid var(--line); }
-  dd { margin: 0; }
+  dl div { display: flex; justify-content: space-between; gap: 12px;
+           padding: 16px 0; border-bottom: 1px solid var(--line); }
+  dd { margin: 0; text-align: right; }
+  input, button { box-sizing: border-box; width: 100%; padding: 12px;
+                  margin-top: 8px; font: inherit; }
+  ul { padding-left: 20px; }
+  li { margin-bottom: 8px; }
 </style>
 </head>
 <body>
   <h1>Coin Day Tracker</h1>
-  <dl>
-    <div><dt>Price</dt><dd>Not connected yet</dd></div>
-    <div><dt>Wallet balance</dt><dd>Not connected yet</dd></div>
-    <div><dt>Recent activity</dt><dd>Not connected yet</dd></div>
-  </dl>
-  <p>Read-only. This app never asks for your passphrase.</p>
   <p id="who">Signing in...</p>
+  <label for="addr">Your public wallet address (starts with G)</label>
+  <input id="addr" autocomplete="off" spellcheck="false">
+  <button id="show">Show my wallet</button>
+  <p id="status" role="status"></p>
+  <dl>
+    <div><dt>Price</dt><dd id="price">-</dd></div>
+    <div><dt>Wallet balance</dt><dd id="total">-</dd></div>
+    <div><dt>In account</dt><dd id="free">-</dd></div>
+    <div><dt>Locked or claimable</dt><dd id="locked">-</dd></div>
+  </dl>
+  <h2>Recent activity</h2>
+  <ul id="activity"></ul>
+  <p>Read-only. This app never asks for your passphrase.</p>
+
   <script src="https://sdk.minepi.com/pi-sdk.js"></script>
   <script>
-    const who = document.getElementById("who");
+    const el = (id) => document.getElementById(id);
+
+    async function load() {
+      const address = el("addr").value.trim();
+      el("status").textContent = "Loading...";
+      try {
+        const res = await fetch("/api/report", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ address })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Request failed");
+        try { localStorage.setItem("address", address); } catch (e) {}
+        const total = data.free + data.locked;
+        const p = data.price;
+        el("price").textContent = p ? "$" + p.usd.toFixed(4) + " / ₹" + p.inr.toFixed(2) : "Unavailable";
+        el("total").textContent = total.toFixed(2) + " Pi" + (p ? " = ₹" + Math.round(total * p.inr) : "");
+        el("free").textContent = data.free.toFixed(2) + " Pi";
+        el("locked").textContent = data.locked.toFixed(2) + " Pi";
+        el("activity").replaceChildren(...data.activity.map((a) => {
+          const li = document.createElement("li");
+          li.textContent = [a.date, a.direction + ":", a.type, a.amount].join(" ");
+          return li;
+        }));
+        el("status").textContent = "";
+      } catch (err) {
+        el("status").textContent = "Could not load: " + err.message;
+      }
+    }
+
     async function signIn() {
       try {
         await Pi.init({ version: "2.0" });
         const auth = await Pi.authenticate(["username"], () => {});
-        who.textContent = "Signed in as " + auth.user.username;
+        el("who").textContent = "Signed in as " + auth.user.username;
       } catch (err) {
-        who.textContent = "Sign-in failed: " + (err.message || err);
+        el("who").textContent = "Sign-in failed: " + (err.message || err);
       }
     }
+
+    el("show").addEventListener("click", load);
+    try { el("addr").value = localStorage.getItem("address") || ""; } catch (e) {}
+    if (el("addr").value) load();
     signIn();
   </script>
 </body>
