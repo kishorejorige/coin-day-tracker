@@ -25,5 +25,20 @@
     <div><dt>Recent activity</dt><dd>Not connected yet</dd></div>
   </dl>
   <p>Read-only. This app never asks for your passphrase.</p>
+  <p id="who">Signing in...</p>
+  <script src="https://sdk.minepi.com/pi-sdk.js"></script>
+  <script>
+    const who = document.getElementById("who");
+    async function signIn() {
+      try {
+        await Pi.init({ version: "2.0" });
+        const auth = await Pi.authenticate(["username"], () => {});
+        who.textContent = "Signed in as " + auth.user.username;
+      } catch (err) {
+        who.textContent = "Sign-in failed: " + (err.message || err);
+      }
+    }
+    signIn();
+  </script>
 </body>
 </html>
